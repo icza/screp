@@ -45,6 +45,7 @@ package repparser
 
 import (
 	"bytes"
+	"compress/zlib"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -211,6 +212,9 @@ var ModernSections = map[int32]*Section{
 
 	// ShieldBattery's custom section
 	1952539219: {ID: 10, Size: 0, ParseFunc: parseShieldBatterySection, StrID: "Sbat"},
+
+	// Sagi.gg launcher's custom section: Camera Movements
+	1296254803: {ID: 11, Size: 0, ParseFunc: parseSagiCameraMovements, StrID: "SGCM"},
 }
 
 // Named sections
@@ -1155,6 +1159,128 @@ func parseShieldBatterySection(data []byte, r *rep.Replay, cfg Config) error {
 		if len(data) >= 0x5c { // Just to be sure
 			sb.DisabledLogicFixes = new(bo.Uint32(data[0x58:0x5c]))
 		}
+	}
+
+	return nil
+}
+
+// parseSagiCameraMovements processes the Sagi.gg launcher's Camera Movements data.
+func parseSagiCameraMovements(data []byte, r *rep.Replay, cfg Config) error {
+	// Its data starts with a u32 version (2) and a u32 that's always 0
+	// A list of camera records, all little-endian:
+	//  - frame (u32): game frame of the sample
+	//  - player (u32): slot 0–7. If the top bit (0x80000000) is set, the record also includes the screen size
+	//  - x, y (i32): camera top-left, in map pixels
+	//  - width, height (u32): only present when that top bit is set
+	// Each player sends their camera about 4 times a second, but a sample is only saved when the camera moved.
+	// The screen size is only written the first time and when it changes, so for each player
+
+	if len(data) < 8 {
+		// 8 is the minimal bytes: version (4bytes) + padding (4bytes)
+		return nil // Unknown format
+	}
+
+	cms := new(rep.SGCameraMovements)
+	r.SGCameraMovements = cms
+
+	bo := binary.LittleEndian // ByteOrder reader: little-endian
+
+	cms.FormatVersion = bo.Uint32(data)
+
+	data = data[8:]
+
+	switch cms.FormatVersion {
+
+	case 3:
+		// A list of camera records, all little-endian. Similar to version 2, but with different field sizes and uses zlib compression.
+		//  - uint32: number of entries
+		// Then the list of entries:
+		//  - uint32: frame delta (first per player is absolute frame)
+		//  - uint8: player slot 0–7. If the top bit (0x80) is set, the entry also includes the viewport size (width+height)
+		//  - uint16: X: camera top-left, in map pixels (1 tile=32 pixels)
+		//  - uint16: Y: camera top-left, in map pixels (1 tile=32 pixels)
+		// If viewport is present (0x80 player bit):
+		//  - uint32: viewport width
+		//  - uint32: viewport height
+		// Each player sends their camera about 4 times a second, but a sample is only saved when the camera moved.
+		// The screen size is only written the first time and when it changes, so for each player
+		zr, err := zlib.NewReader(bytes.NewBuffer(data))
+		if zr != nil {
+			defer zr.Close()
+		}
+		if err != nil {
+			// Failed to create zlib reader
+			// Just log but do not report parsing error if other parts of the replay are still valid.
+			cfg.Logger.Printf("SagiCameraMovements zlib reader error: %v", err)
+			return nil
+		}
+		buf := make([]byte, 9)      // 9
+		readBuf := func(size int) { // Size either 9 or 8
+			if err != nil {
+				return
+			}
+			if _, err = io.ReadFull(zr, buf[:size]); err != nil {
+				return
+			}
+		}
+		readBuf(4) // Read number of entries
+		// Frames are stored as deltas for each player. The first frame is exact,
+		// subsequent frames are added to the previous frame for that player. Keep track of the last frame for each player:
+		playerFrames := map[uint8]uint32{}
+		for {
+			readBuf(9) // Read the first 9 bytes of the entry
+			if err == io.EOF {
+				break
+			}
+			cm := &rep.CameraMovement{}
+			cm.Player = buf[0]
+			cm.Frame = bo.Uint32(buf[1:5])
+			cm.X = bo.Uint16(buf[5:7])
+			cm.Y = bo.Uint16(buf[7:9])
+			if hasViewPort := cm.Player&0x80 != 0; err == nil && hasViewPort {
+				readBuf(8)
+				cm.Width = bo.Uint32(buf[:4])
+				cm.Height = bo.Uint32(buf[4:8])
+				cm.Player &^= 0x80 // Clear bit indicating viewport presence
+			}
+			// First frame is exact, subsequent frames are deltas:
+			playerFrames[cm.Player] += cm.Frame
+			cm.Frame = playerFrames[cm.Player]
+			if err != nil {
+				// Failed to read entry
+				// Just log but do not report parsing error if other parts of the replay are still valid.
+				cfg.Logger.Printf("SagiCameraMovements entry read error: %v", err)
+				return nil
+			}
+			cms.CameraMovements = append(cms.CameraMovements, cm)
+		}
+
+	case 2:
+		// A list of camera records, all little-endian:
+		//  - frame (u32): game frame of the sample
+		//  - player (u32): slot 0–7. If the top bit (0x80000000) is set, the record also includes the screen size
+		//  - x, y (i32): camera top-left, in map pixels
+		//  - width, height (u32): only present when that top bit is set
+		// Each player sends their camera about 4 times a second, but a sample is only saved when the camera moved.
+		// The screen size is only written the first time and when it changes, so for each player
+		cms.CameraMovements = make([]*rep.CameraMovement, 0, len(data)/16) // High bound (without viewports)
+		for sr, size := (sliceReader{b: data}), uint32(len(data)); sr.pos < size; {
+			cm := &rep.CameraMovement{}
+			cm.Frame = sr.getUint32()
+			player := sr.getUint32()
+			cm.Player = uint8(player)
+			cm.X = uint16(sr.getUint32())
+			cm.Y = uint16(sr.getUint32())
+			if hasViewPort := player&0x80000000 != 0; hasViewPort {
+				cm.Width = sr.getUint32()
+				cm.Height = sr.getUint32()
+			}
+			cms.CameraMovements = append(cms.CameraMovements, cm)
+		}
+
+	default:
+		return nil // Unknown version
+
 	}
 
 	return nil

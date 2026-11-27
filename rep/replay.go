@@ -41,6 +41,9 @@ type Replay struct {
 
 	// ShieldBattery holds info if game was played on ShieldBattery
 	ShieldBattery *ShieldBattery `json:",omitempty"`
+
+	// SGCameraMovements holds info about the sagi.gg launcher's Camera Movements custom section.
+	SGCameraMovements *SGCameraMovements `json:",omitempty"`
 }
 
 // Set of lowered and cleaned map names that use the UMS random teams feature.
