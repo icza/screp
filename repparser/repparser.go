@@ -217,6 +217,8 @@ func parse(dec repdecoder.Decoder, cfg Config) (*rep.Replay, error) {
 	r := new(rep.Replay)
 	r.RepFormat = dec.RepFormat()
 
+	r.SectionIDPositions = map[int]*rep.SectionPos{}
+
 	// We have to read all sections, some data (e.g. player colors) are positioned after map data.
 
 	// A replay is a sequence of sections:
@@ -245,7 +247,11 @@ func parse(dec repdecoder.Decoder, cfg Config) (*rep.Replay, error) {
 		}
 
 		// Read section data
+		sectionPos := &rep.SectionPos{}
+		sectionPos.Start, _ = dec.Pos()
 		data, sectionID, err := dec.Section(size)
+		sectionPos.End, _ = dec.Pos()
+
 		if err != nil {
 			if s != nil && s.ID == SectionReplayID.ID {
 				err = ErrNotReplayFile // In case of Replay ID section return special error
@@ -271,6 +277,8 @@ func parse(dec repdecoder.Decoder, cfg Config) (*rep.Replay, error) {
 				continue
 			}
 		}
+
+		r.SectionIDPositions[s.ID] = sectionPos
 
 		// Need to process?
 		switch {

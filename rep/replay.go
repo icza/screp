@@ -44,6 +44,9 @@ type Replay struct {
 
 	// SGCameraMovements holds info about the sagi.gg launcher's Camera Movements custom section.
 	SGCameraMovements *SGCameraMovements `json:",omitempty"`
+
+	// SectionIDPositions maps section IDs to their start and end positions in the source (compressed data)
+	SectionIDPositions map[int]*SectionPos `json:"-"`
 }
 
 // Set of lowered and cleaned map names that use the UMS random teams feature.
@@ -856,4 +859,11 @@ func angleToClock(angle float64) int32 {
 		return 12
 	}
 	return hour
+}
+
+type SectionPos struct {
+	// Section start byte positions in the source (compressed data)
+	Start int
+	// Section end byte positions in the source (compressed data), exclusive
+	End int
 }

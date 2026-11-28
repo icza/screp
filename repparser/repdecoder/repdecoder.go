@@ -41,6 +41,11 @@ type Decoder interface {
 	// Section decodes a section of the given size.
 	Section(size int32) (data []byte, sectionID int32, err error)
 
+	// Pos returns the current position in the source.
+	// Optional operation, may not be supported by all decoders.
+	// Returns the current position and ok=true if supported, else ok=false otherwise.
+	Pos() (pos int, ok bool)
+
 	// Close closes the decoder, releases any associated resources.
 	io.Closer
 }
@@ -150,6 +155,23 @@ func newDecoder(r io.Reader, rf RepFormat) Decoder {
 		buf:      make([]byte, 0x2000), // 8 KB buffer
 	}
 
+	if buffer, ok := r.(*bytes.Buffer); ok {
+		inputSize := buffer.Len()
+		posFunc := func() (pos int, ok bool) {
+			return inputSize - buffer.Len(), true
+		}
+		dec.posFunc = posFunc
+	} else if seeker, ok := r.(io.Seeker); ok {
+		posFunc := func() (pos int, ok bool) {
+			pos64, err := seeker.Seek(0, io.SeekCurrent)
+			if err != nil {
+				return 0, false
+			}
+			return int(pos64), true
+		}
+		dec.posFunc = posFunc
+	}
+
 	switch rf {
 	case RepFormatModern, RepFormatModern121:
 		return &modernDecoder{
@@ -179,6 +201,8 @@ type decoder struct {
 
 	// buf is a general buffer (re)used in decoding several sections
 	buf []byte
+
+	posFunc func() (pos int, ok bool)
 }
 
 func (d *decoder) RepFormat() RepFormat {
@@ -231,6 +255,26 @@ func (d *decoder) sectionHeader(size int32) (count int32, result []byte, err err
 	count, err = d.readInt32()
 
 	return
+}
+
+func (d *decoder) Pos() (pos int, ok bool) {
+	if d.posFunc != nil {
+		return d.posFunc()
+	}
+
+	return 0, false
+
+	if buffer, ok := d.r.(*bytes.Buffer); ok {
+		return buffer.Len() - buffer.Len(), true
+	}
+
+	if seeker, ok := d.r.(io.Seeker); ok {
+		p, err := seeker.Seek(0, io.SeekCurrent)
+		if err == nil {
+			return int(p), true
+		}
+	}
+	return 0, false
 }
 
 // Close closes the underlying io.Reader if it implements io.Closer.
