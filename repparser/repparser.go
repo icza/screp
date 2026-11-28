@@ -102,18 +102,9 @@ type Config struct {
 	_ struct{} // To prevent unkeyed literals
 }
 
-// ParseFile parses all sections from an SC:BW replay file.
+// ParseFile parses most sections (commands and map data included) from an SC:BW replay file.
 func ParseFile(name string) (r *rep.Replay, err error) {
 	return ParseFileConfig(name, Config{Commands: true, MapData: true})
-}
-
-// ParseFileSections parses an SC:BW replay file.
-// Parsing commands and map data sections depends on the given parameters.
-// Replay ID and header sections are always parsed.
-//
-// Deprecated: Use ParseFileConfig() instead.
-func ParseFileSections(name string, commands, mapData bool) (r *rep.Replay, err error) {
-	return ParseFileConfig(name, Config{Commands: commands, MapData: mapData})
 }
 
 // ParseFileConfig parses an SC:BW replay file based on the given parser configuration.
