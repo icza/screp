@@ -125,15 +125,6 @@ func Parse(repData []byte) (*rep.Replay, error) {
 	return ParseConfig(repData, Config{Commands: true, MapData: true})
 }
 
-// ParseSections parses an SC:BW replay from the given byte slice.
-// Parsing commands and map data sections depends on the given parameters.
-// Replay ID and header sections are always parsed.
-//
-// Deprecated: Use ParseConfig() instead.
-func ParseSections(repData []byte, commands, mapData bool) (*rep.Replay, error) {
-	return ParseConfig(repData, Config{Commands: commands, MapData: mapData})
-}
-
 // ParseConfig parses an SC:BW replay from the given byte sice based on the given parser configuration.
 // Replay ID and header sections are always parsed.
 func ParseConfig(repData []byte, cfg Config) (*rep.Replay, error) {
