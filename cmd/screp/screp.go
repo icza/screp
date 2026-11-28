@@ -52,6 +52,7 @@ var (
 	mapGfx      = flag.Bool("mapgfx", false, "print map graphics related data; valid with 'map'")
 	cmds        = flag.Bool("cmds", false, "print player commands")
 	computed    = flag.Bool("computed", true, "print computed / derived data")
+	sgcam       = flag.Bool("sgcam", false, "print sagi.gg launcher's camera movements")
 	mapDataHash = flag.String("mapDataHash", "", "calculate and print the hash of map data section too using the given algorithm;\n"+validMapDataHashes)
 	dumpMapData = flag.Bool("dumpMapData", false, "dump the raw map data (CHK) instead of JSON replay info\nuse it with the 'outfile' flag")
 	stdin       = flag.Bool("stdin", false, "read replay content from standard input instead of a file")
@@ -75,8 +76,9 @@ func main() {
 	}
 
 	cfg := repparser.Config{
-		Commands: true,
-		MapData:  true,
+		Commands:          true,
+		MapData:           true,
+		SGCameraMovements: *sgcam,
 	}
 
 	var mapDataHasher hash.Hash

@@ -86,6 +86,9 @@ type Config struct {
 	// MapData tells if the map data section is to be parsed
 	MapData bool
 
+	// SGCameraMovements tells if the sagi.gg launcher's camera movements section is to be parsed
+	SGCameraMovements bool
+
 	// Debug tells if debug and replay internal binaries is to be retained in the returned Replay.
 	Debug bool
 
@@ -201,11 +204,12 @@ var ModernSections = map[int32]*Section{
 
 // Named sections
 var (
-	SectionReplayID    = Sections[0]
-	SectionHeader      = Sections[1]
-	SectionCommands    = Sections[2]
-	SectionMapData     = Sections[3]
-	SectionPlayerNames = Sections[4]
+	SectionReplayID          = Sections[0]
+	SectionHeader            = Sections[1]
+	SectionCommands          = Sections[2]
+	SectionMapData           = Sections[3]
+	SectionPlayerNames       = Sections[4]
+	SectionSGCameraMovements = ModernSections[1296254803] // SGCM
 )
 
 // parse parses an SC:BW replay using the given Decoder.
@@ -272,6 +276,7 @@ func parse(dec repdecoder.Decoder, cfg Config) (*rep.Replay, error) {
 		switch {
 		case s == SectionCommands && !cfg.Commands:
 		case s == SectionMapData && !cfg.MapData:
+		case s == SectionSGCameraMovements && !cfg.SGCameraMovements:
 		default:
 			// Process section data
 			if err = s.ParseFunc(data, r, cfg); err != nil {
