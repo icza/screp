@@ -263,18 +263,6 @@ func (d *decoder) Pos() (pos int, ok bool) {
 	}
 
 	return 0, false
-
-	if buffer, ok := d.r.(*bytes.Buffer); ok {
-		return buffer.Len() - buffer.Len(), true
-	}
-
-	if seeker, ok := d.r.(io.Seeker); ok {
-		p, err := seeker.Seek(0, io.SeekCurrent)
-		if err == nil {
-			return int(p), true
-		}
-	}
-	return 0, false
 }
 
 // Close closes the underlying io.Reader if it implements io.Closer.
