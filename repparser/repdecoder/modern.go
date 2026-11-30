@@ -9,8 +9,11 @@ package repdecoder
 import (
 	"bytes"
 	"compress/zlib"
+	"fmt"
 	"io"
 )
+
+const memProtectionMaxChunkSize = 5 * 1024 * 1024 // 5 MB
 
 // modernDecoder is the Decoder implementation for modern replays.
 type modernDecoder struct {
@@ -38,6 +41,10 @@ func (d *modernDecoder) Section(size int32) (result []byte, sectionID int32, err
 
 		sizeHint := knownModernSectionIDSizeHints[sectionID]
 		if sizeHint == 0 {
+			if rawSize < 0 || rawSize > memProtectionMaxChunkSize {
+				err = fmt.Errorf("chunk length out of bounds: %d", rawSize)
+				return
+			}
 			// It's not a known, SCR section, but some custom section.
 			// Don't assume anything about its format, return the raw data:
 			result = make([]byte, rawSize)
@@ -59,6 +66,10 @@ func (d *modernDecoder) Section(size int32) (result []byte, sectionID int32, err
 	for ; count > 0; count-- {
 		var length int32 // compressed length of the chunk
 		if length, err = d.readInt32(); err != nil {
+			return
+		}
+		if length < 0 || length > memProtectionMaxChunkSize {
+			err = fmt.Errorf("chunk length out of bounds: %d", length)
 			return
 		}
 
